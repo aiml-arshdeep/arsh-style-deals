@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Arsh Style Finds | Trending Deals & Aesthetic Picks</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', sans-serif; }
+    body { background: #fdf8f6; color: #222; padding: 20px; }
+    header { text-align: center; max-width: 600px; margin: 10px auto 25px; }
+    header h1 { font-size: 1.7rem; color: #d6336c; }
+    header p { color: #555; font-size: 0.95rem; margin-top: 5px; }
+    .filters { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; margin-bottom: 20px; }
+    .filters button { border: 1px solid #d6336c; background: #fff; color: #d6336c; padding: 6px 14px; border-radius: 20px; cursor: pointer; font-weight: 600; }
+    .filters button.active, .filters button:hover { background: #d6336c; color: #fff; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; max-width: 1000px; margin: auto; }
+    .card { background: #fff; border-radius: 14px; overflow: hidden; box-shadow: 0 4px 12px rgba(0,0,0,0.06); display: flex; flex-direction: column; }
+    .card img { width: 100%; height: 240px; object-fit: cover; background: #eee; }
+    .card-body { padding: 14px; flex: 1; display: flex; flex-direction: column; justify-content: space-between; }
+    .badge { display: inline-block; background: #ffe3ec; color: #c2255c; font-size: 0.75rem; font-weight: 700; padding: 3px 8px; border-radius: 6px; margin-bottom: 6px; width: fit-content; }
+    .title { font-size: 0.95rem; font-weight: 600; margin-bottom: 8px; line-height: 1.3; }
+    .price-row { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+    .price { font-size: 1.1rem; font-weight: 700; color: #111; }
+    .orig { text-decoration: line-through; color: #888; font-size: 0.85rem; }
+    .btn { display: block; text-align: center; background: #d6336c; color: #fff; text-decoration: none; padding: 10px; border-radius: 8px; font-weight: 600; }
+    .btn:hover { background: #a61e4d; }
+    #empty { text-align: center; color: #777; margin-top: 40px; display: none; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>✨ Arsh's Curated Finds</h1>
+    <p>Handpicked viral outfits, aesthetic desk & room finds, and loot deals!</p>
+  </header>
+  <div class="filters">
+    <button class="active" onclick="filterItems('All', this)">All</button>
+    <button onclick="filterItems('Fashion', this)">Fashion</button>
+    <button onclick="filterItems('Aesthetic', this)">Aesthetic Finds</button>
+    <button onclick="filterItems('Loot Deal', this)">Loot Deals</button>
+  </div>
+  <div class="grid" id="grid"></div>
+  <p id="empty">New deals are being curated! Check back soon ✨</p>
+
+  <script>
+    const SUPABASE_URL = "YOUR_SUPABASE_URL";
+    const SUPABASE_KEY = "YOUR_SUPABASE_KEY";
+    const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+    let allItems = [];
+
+    async function loadProducts() {
+      const { data, error } = await db.from('products').select('*').eq('status', 'approved').order('created_at', { ascending: false });
+      if (data && data.length > 0) {
+        allItems = data;
+        render(allItems);
+      } else {
+        document.getElementById('empty').style.display = 'block';
+      }
+    }
+
+    function render(items) {
+      const grid = document.getElementById('grid');
+      grid.innerHTML = items.map(item => `
+        <div class="card">
+          <img src="${item.image_url}" alt="${item.title}" onerror="this.src='https://via.placeholder.com/300x300?text=Style+Find'">
+          <div class="card-body">
+            <div>
+              <span class="badge">${item.store} • ${item.discount || 'Hot Deal'}</span>
+              <div class="title">${item.title}</div>
+            </div>
+            <div>
+              <div class="price-row">
+                <span class="price">${item.price}</span>
+                ${item.original_price ? `<span class="orig">${item.original_price}</span>` : ''}
+              </div>
+              <a class="btn" href="${item.affiliate_url || item.original_url}" target="_blank" rel="nofollow">Grab Deal →</a>
+            </div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function filterItems(cat, btn) {
+      document.querySelectorAll('.filters button').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      if (cat === 'All') render(allItems);
+      else render(allItems.filter(i => i.category === cat));
+    }
+
+    loadProducts();
+  </script>
+</body>
+</html>
