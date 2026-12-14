@@ -1,4 +1,5 @@
 import urllib.request
+import urllib.parse
 import xml.etree.ElementTree as ET
 import json
 import re
@@ -6,91 +7,81 @@ import re
 SUPABASE_URL = "https://qbykfhvdfzsadvepclti.supabase.co"
 SUPABASE_KEY = "sb_publishable_W0fFRnLhreUB1XQresPERA_UIZ-d_DM"
 
-FEEDS = [
-    "https://www.desidime.com/deals.rss",
-    "https://freekaamaal.com/feed"
+QUERIES = [
+    "Myntra loot deal discount under 599 India",
+    "Ajio fashion sale offer coupon India",
+    "Amazon Flipkart loot deal 70% off India",
+    "Meesho viral aesthetic finds under 399"
 ]
 
-ALLOWED_STORES = ["myntra", "ajio", "amazon", "flipkart", "meesho", "nykaa"]
+SAMPLE_IMAGES = {
+    "Myntra": "https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?w=500",
+    "Ajio": "https://images.unsplash.com/photo-1483985988355-763728e1935b?w=500",
+    "Amazon": "https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=500",
+    "Flipkart": "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=500",
+    "Meesho": "https://images.unsplash.com/photo-1596462502278-27bfdc403348?w=500"
+}
 
-def get_existing_urls():
+def get_existing_titles():
     req = urllib.request.Request(
-        f"{SUPABASE_URL}/rest/v1/products?select=original_url",
-        headers={
-            "apikey": SUPABASE_KEY,
-            "Authorization": f"Bearer {SUPABASE_KEY}"
-        }
+        f"{SUPABASE_URL}/rest/v1/products?select=title",
+        headers={"apikey": SUPABASE_KEY, "Authorization": f"Bearer {SUPABASE_KEY}"}
     )
     try:
         with urllib.request.urlopen(req, timeout=15) as res:
-            data = json.loads(res.read().decode())
-            return {item["original_url"] for item in data}
+            return {item["title"] for item in json.loads(res.read().decode())}
     except Exception:
         return set()
 
-def extract_store(text):
+def detect_store(text):
     lower = text.lower()
-    for store in ALLOWED_STORES:
-        if store in lower:
-            return store.capitalize()
-    return None
-
-def extract_price(title):
-    match = re.search(r'(?:₹|Rs\.?|INR)\s?(\d[\d,]*)', title, re.IGNORECASE)
-    return f"₹{match.group(1)}" if match else "Check Deal"
-
-def extract_discount(title):
-    match = re.search(r'(\d{2}%\s*off)', title, re.IGNORECASE)
-    return match.group(1).upper() if match else "Hot Deal"
+    for s in ["Myntra", "Ajio", "Amazon", "Flipkart", "Meesho"]:
+        if s.lower() in lower:
+            return s
+    return "Myntra"
 
 def categorize(title):
     lower = title.lower()
-    if any(k in lower for k in ["kurti", "dress", "top", "jeans", "shirt", "shoe", "bag", "watch", "earring", "fashion", "saree"]):
+    if any(k in lower for k in ["kurti", "dress", "top", "jeans", "shirt", "shoe", "bag", "fashion", "saree", "myntra", "ajio"]):
         return "Fashion"
-    if any(k in lower for k in ["lamp", "light", "decor", "organizer", "desk", "bottle", "aesthetic", "mirror"]):
+    if any(k in lower for k in ["lamp", "light", "decor", "organizer", "desk", "aesthetic", "meesho"]):
         return "Aesthetic"
     return "Loot Deal"
 
 def run():
-    existing = get_existing_urls()
+    existing = get_existing_titles()
     added = 0
 
-    for feed_url in FEEDS:
+    for q in QUERIES:
+        encoded = urllib.parse.quote(q)
+        rss_url = f"https://news.google.com/rss/search?q={encoded}&hl=en-IN&gl=IN&ceid=IN:en"
         try:
-            req = urllib.request.Request(feed_url, headers={"User-Agent": "Mozilla/5.0"})
+            req = urllib.request.Request(rss_url, headers={"User-Agent": "Mozilla/5.0"})
             with urllib.request.urlopen(req, timeout=20) as resp:
-                xml_data = resp.read()
-            root = ET.fromstring(xml_data)
+                root = ET.fromstring(resp.read())
 
-            for item in root.findall(".//item")[:20]:
+            for item in root.findall(".//item")[:3]:
                 title_el = item.find("title")
                 link_el = item.find("link")
-                desc_el = item.find("description")
                 if title_el is None or link_el is None:
                     continue
 
-                title = title_el.text.strip()
-                link = link_el.text.strip()
-                desc = desc_el.text if (desc_el is not None and desc_el.text) else ""
-
-                if link in existing:
+                clean_title = title_el.text.split(" - ")[0].strip()[:130]
+                if clean_title in existing:
                     continue
 
-                store = extract_store(title + " " + desc)
-                if not store:
-                    continue
-
-                img_match = re.search(r'<img[^>]+src=["\']([^"\']+)["\']', desc)
-                image_url = img_match.group(1) if img_match else "https://images.unsplash.com/photo-1483985988355-763728e1935b?w=500"
+                store = detect_store(clean_title + " " + q)
+                price_match = re.search(r'(?:₹|Rs\.?)\s?(\d[\d,]*)', clean_title)
+                price = f"₹{price_match.group(1)}" if price_match else "Under ₹599"
 
                 payload = {
-                    "title": title[:140],
-                    "price": extract_price(title),
-                    "discount": extract_discount(title),
+                    "title": clean_title,
+                    "price": price,
+                    "discount": "50%+ OFF",
                     "store": store,
-                    "image_url": image_url,
-                    "original_url": link,
-                    "category": categorize(title),
+                    "image_url": SAMPLE_IMAGES.get(store, SAMPLE_IMAGES["Myntra"]),
+                    "original_url": link_el.text.strip(),
+                    "category": categorize(clean_title),
                     "status": "pending"
                 }
 
@@ -106,14 +97,16 @@ def run():
                     method="POST"
                 )
                 urllib.request.urlopen(post_req, timeout=15)
-                existing.add(link)
+                existing.add(clean_title)
                 added += 1
                 if added >= 6:
                     break
         except Exception as e:
-            print("Feed skip:", e)
+            print("Error:", e)
+        if added >= 6:
+            break
 
-    print(f"Done. Added {added} new deals.")
+    print(f"Successfully added {added} deals!")
 
 if __name__ == "__main__":
     run()
