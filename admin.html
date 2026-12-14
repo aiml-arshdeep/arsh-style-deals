@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Admin Approval Panel</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    * { box-sizing: border-box; font-family: 'Segoe UI', sans-serif; }
+    body { background: #121212; color: #fff; padding: 16px; max-width: 800px; margin: auto; }
+    h1 { font-size: 1.4rem; margin-bottom: 16px; color: #ff6b9d; }
+    .card { background: #1e1e1e; border-radius: 12px; padding: 14px; margin-bottom: 16px; display: flex; gap: 14px; flex-wrap: wrap; border: 1px solid #333; }
+    .card img { width: 110px; height: 130px; object-fit: cover; border-radius: 8px; }
+    .info { flex: 1; min-width: 220px; }
+    .info h3 { font-size: 1rem; margin: 0 0 6px; }
+    .meta { color: #aaa; font-size: 0.85rem; margin-bottom: 10px; }
+    input { width: 100%; padding: 9px; border-radius: 6px; border: 1px solid #444; background: #2a2a2a; color: #fff; margin-bottom: 10px; }
+    .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    button { padding: 8px 12px; border: none; border-radius: 6px; cursor: pointer; font-weight: 600; font-size: 0.85rem; }
+    .copy-btn { background: #3b82f6; color: #fff; }
+    .approve-btn { background: #10b981; color: #fff; }
+    .reject-btn { background: #ef4444; color: #fff; }
+  </style>
+</head>
+<body>
+  <h1>⚡ Daily Deal Approval Queue</h1>
+  <div id="list">Loading pending deals...</div>
+
+  <script>
+    const pass = prompt("Enter Admin Password:");
+    if (pass !== "arsh2026") {
+      document.body.innerHTML = "<h2>Access Denied</h2>";
+      throw new Error("Unauthorized");
+    }
+
+    const SUPABASE_URL = "https://qbykfhvdfzsdvepclitl.supabase.co";
+    const SUPABASE_KEY = "sb_publishable_W0FfRnLhReUB1XQResPtRA_UI2-d_DM";
+    const MAKE_WEBHOOK_URL = "https://hook.eu1.make.com/qf1rfve4vkliwtem4le3ji95q6lhu7m4"; // Optional: Paste Make.com webhook URL here later
+    const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+    async function loadPending() {
+      const { data } = await db.from('products').select('*').eq('status', 'pending').order('created_at', { ascending: false });
+      const list = document.getElementById('list');
+      if (!data || data.length === 0) {
+        list.innerHTML = "<p>No pending deals right now! Auto-fetcher runs daily.</p>";
+        return;
+      }
+      list.innerHTML = data.map(item => `
+        <div class="card" id="card-${item.id}">
+          <img src="${item.image_url}" onerror="this.src='https://via.placeholder.com/110x130'">
+          <div class="info">
+            <h3>${item.title}</h3>
+            <div class="meta">${item.store} • <b>${item.price}</b> (${item.discount || 'Deal'})</div>
+            <input type="text" id="aff-${item.id}" placeholder="Paste EarnKaro link here..." />
+            <div class="actions">
+              <button class="copy-btn" onclick="copyLink('${item.original_url}')">1. Copy Product Link</button>
+              <button class="approve-btn" onclick="approveItem(${item.id})">2. Approve & Publish</button>
+              <button class="reject-btn" onclick="rejectItem(${item.id})">Reject</button>
+            </div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function copyLink(url) {
+      navigator.clipboard.writeText(url);
+      alert("Link copied! Now convert it in EarnKaro app and paste it here.");
+    }
+
+    async function approveItem(id) {
+      const affUrl = document.getElementById(`aff-${id}`).value.trim();
+      if (!affUrl) { alert("Pehla EarnKaro link paste karo!"); return; }
+
+      const { data } = await db.from('products').update({ affiliate_url: affUrl, status: 'approved' }).eq('id', id).select().single();
+
+      if (MAKE_WEBHOOK_URL && data) {
+        fetch(MAKE_WEBHOOK_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            title: data.title,
+            price: data.price,
+            discount: data.discount,
+            image_url: data.image_url,
+            link: "https://" + window.location.hostname
+          })
+        }).catch(() => {});
+      }
+
+      document.getElementById(`card-${id}`).remove();
+      alert("Published to Storefront! 🎉");
+    }
+
+    async function rejectItem(id) {
+      await db.from('products').update({ status: 'rejected' }).eq('id', id);
+      document.getElementById(`card-${id}`).remove();
+    }
+
+    loadPending();
+  </script>
+</body>
+</html>
